@@ -98,18 +98,36 @@ where
             } else if a & 0xE0 == 0xC0 {
                 // 2 bytes.
                 let b = try_next_iter_byte(iter, offset, 1)?;
-                Ok(Some(((a & 0x1F) << 6 | b, 2)))
+                let codepoint = (a & 0x1F) << 6 | b;
+                // Reject over-long encodings (e.g. C0 80 for NUL).
+                if codepoint < 0x80 {
+                    Err(Utf8Error::new(offset, 2).into())
+                } else {
+                    Ok(Some((codepoint, 2)))
+                }
             } else if a & 0xF0 == 0xE0 {
                 // 3 bytes.
                 let b = try_next_iter_byte(iter, offset, 1)?;
                 let c = try_next_iter_byte(iter, offset, 2)?;
-                Ok(Some(((a & 0x0F) << 12 | b << 6 | c, 3)))
+                let codepoint = (a & 0x0F) << 12 | b << 6 | c;
+                // Reject over-long encodings (e.g. E0 80 80 for NUL).
+                if codepoint < 0x800 {
+                    Err(Utf8Error::new(offset, 3).into())
+                } else {
+                    Ok(Some((codepoint, 3)))
+                }
             } else if a & 0xF8 == 0xF0 {
                 // 4 bytes.
                 let b = try_next_iter_byte(iter, offset, 1)?;
                 let c = try_next_iter_byte(iter, offset, 2)?;
                 let d = try_next_iter_byte(iter, offset, 3)?;
-                Ok(Some(((a & 0x07) << 18 | b << 12 | c << 6 | d, 4)))
+                let codepoint = (a & 0x07) << 18 | b << 12 | c << 6 | d;
+                // Reject over-long encodings (e.g. F0 80 80 80).
+                if codepoint < 0x10000 {
+                    Err(Utf8Error::new(offset, 4).into())
+                } else {
+                    Ok(Some((codepoint, 4)))
+                }
             } else {
                 Err(Utf8Error::new(offset, 1).into())
             }

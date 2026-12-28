@@ -131,14 +131,30 @@ const fn try_decode_codepoint(
         } else if a & 0xE0 == 0xC0 {
             // 2 bytes.
             match try_next_slice_byte(bytes, offset, i) {
-                Ok(b) => Ok(Some(((a & 0x1F) << 6 | b, 2))),
+                Ok(b) => {
+                    let codepoint = (a & 0x1F) << 6 | b;
+                    // Reject over-long encodings (e.g. C0 80 for NUL).
+                    if codepoint < 0x80 {
+                        Err(Utf8Error::new(offset, 2))
+                    } else {
+                        Ok(Some((codepoint, 2)))
+                    }
+                }
                 Err(e) => Err(e),
             }
         } else if a & 0xF0 == 0xE0 {
             // 3 bytes.
             match try_next_slice_byte(bytes, offset, i) {
                 Ok(b) => match try_next_slice_byte(bytes, offset, i) {
-                    Ok(c) => Ok(Some(((a & 0x0F) << 12 | b << 6 | c, 3))),
+                    Ok(c) => {
+                        let codepoint = (a & 0x0F) << 12 | b << 6 | c;
+                        // Reject over-long encodings (e.g. E0 80 80 for NUL).
+                        if codepoint < 0x800 {
+                            Err(Utf8Error::new(offset, 3))
+                        } else {
+                            Ok(Some((codepoint, 3)))
+                        }
+                    }
                     Err(e) => Err(e),
                 },
                 Err(e) => Err(e),
@@ -148,7 +164,15 @@ const fn try_decode_codepoint(
             match try_next_slice_byte(bytes, offset, i) {
                 Ok(b) => match try_next_slice_byte(bytes, offset, i) {
                     Ok(c) => match try_next_slice_byte(bytes, offset, i) {
-                        Ok(d) => Ok(Some(((a & 0x07) << 18 | b << 12 | c << 6 | d, 4))),
+                        Ok(d) => {
+                            let codepoint = (a & 0x07) << 18 | b << 12 | c << 6 | d;
+                            // Reject over-long encodings (e.g. F0 80 80 80).
+                            if codepoint < 0x10000 {
+                                Err(Utf8Error::new(offset, 4))
+                            } else {
+                                Ok(Some((codepoint, 4)))
+                            }
+                        }
                         Err(e) => Err(e),
                     },
                     Err(e) => Err(e),
